@@ -1,6 +1,29 @@
 # This module contains all of the theoretical calculations for the model, including the basic reproduction number and the infection rate.
 import numpy as np
 
+def moment_to_rho(joint_moment, mean_eps=1.5, mean_del=1.5, var_eps=1, var_del=1):
+    """Function to calculate the correlation coefficient between susceptibility and transmissibility, given the joint moment and other parameters.
+
+    Parameters
+    ----------
+    joint_moment : float
+        The joint moment of susceptibility and transmissibility.
+    mean_eps : float
+        The mean of the susceptibility distribution.
+    mean_del : float
+        The mean of the transmissibility distribution.
+    var_eps : float
+        The variance of the susceptibility distribution.
+    var_del : float
+        The variance of the transmissibility distribution.
+
+    Returns
+    -------
+    float
+        The correlation coefficient between susceptibility and transmissibility.
+    """
+    return (joint_moment - mean_eps * mean_del) / np.sqrt(var_eps * var_del)
+
 
 def BC_r0(a, b, beta, gamma, k, s):
     """Function to calculate R0 for a population with two

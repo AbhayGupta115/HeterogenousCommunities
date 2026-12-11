@@ -2,10 +2,88 @@
 import matplotlib.pyplot as plt
 import numpy as np
 import seaborn as sns
-from scipy.stats import multivariate_normal
+from scipy.stats import multivariate_normal, zipfian, lognorm
+
+def lognormal_degrees(N, k, a=1):
+    """Function to generate a lognormal degree distribution for a network of size N and mean degree k.
+
+    Parameters
+    ----------
+    N : int
+        The number of nodes in the network.
+    k : float
+        The desired mean degree of the network.
+
+    Returns
+    -------
+    numpy.ndarray
+        An array of degrees for each node in the network.
+    """
+    max_deg = np.sqrt(k * N)
+    mu_normal = np.log(k) - (a**2) / 2
+
+    k_vals = np.arange(1, max_deg + 1, dtype=np.int_)
+
+    Pk = lognorm.pdf(k_vals, s=a, scale=np.exp(mu_normal))
+    Pk /= Pk.sum()
+
+    deg_seq = np.random.choice(
+        k_vals,
+        size=N,
+        p=Pk
+    )
+
+    while max(deg_seq) > np.sqrt(sum(deg_seq)):  # Retry loop in case an extreme draw fails graphicality
+        # Sample, round to integers, and clip to valid bounds
+        deg_seq = np.random.choice(
+                k_vals,
+                size=N,
+                p=Pk
+            )
+
+        # Ensure the sum of degrees is even
+        if deg_seq.sum() % 2 != 0:
+            # Add 1 to a random node that hasn't hit the max cap
+            candidates = np.where(deg_seq < max_deg)[0]
+            idx = np.random.choice(candidates)
+            deg_seq[idx] += 1
+    
+    return deg_seq
+
+def powerlaw_degrees(N, k, a=2.5):
+    """Function to generate a power-law degree distribution for a network of size N and mean degree k.
+
+    Parameters
+    ----------
+    N : int
+        The number of nodes in the network.
+    k : float
+        The desired mean degree of the network.
+
+    Returns
+    -------
+    numpy.ndarray
+        An array of degrees for each node in the network.
+    """
+    max_deg = np.sqrt(k * N)
+
+    deg_seq = zipfian.rvs(a=a, n=max_deg-1, loc=1, size=N)
+
+    while max(deg_seq) > np.sqrt(sum(deg_seq)): # Retry loop in case an extreme draw fails graphicality
+        # Sample, round to integers, and clip to valid bounds
+        deg_seq = zipfian.rvs(a=a, n=max_deg-1, loc=1, size=N)
+
+        # Ensure the sum of degrees is even
+        if deg_seq.sum() % 2 != 0:
+            # Add 1 to a random node that hasn't hit the max cap
+            candidates = np.where(deg_seq < max_deg)[0]
+            idx = np.random.choice(candidates)
+            deg_seq[idx] += 1
+    
+    return deg_seq
 
 
-def create_comm(rho, me=1.5, md=1.5, vare=1, vard=1, samplesize=None):
+def create_comm(rho, me=1.5, md=1.5, vare=1, vard=1, samplesize=None, covariance = None):
     """Function used to create the joint distribution of susceptibility
     and transmissibility, given a correlation coefficient and other parameters.
     The distribution is normalized to sum to 1, and can also return samples from
@@ -25,6 +103,8 @@ def create_comm(rho, me=1.5, md=1.5, vare=1, vard=1, samplesize=None):
         The variance of the transmissibility distribution, by default 1
     samplesize : int, optional
         The number of samples to draw from the distribution, by default None
+    covariance : int, optional
+        The covariance between susceptibility and transmissibility, by default None
 
     Returns
     -------
@@ -44,7 +124,10 @@ def create_comm(rho, me=1.5, md=1.5, vare=1, vard=1, samplesize=None):
     std_x = vare**0.5
     std_y = vard**0.5
 
-    cov_xy = rho * std_x * std_y
+    if covariance is not None:
+        cov_xy = covariance - mean_x * mean_y
+    else:   
+        cov_xy = rho * std_x * std_y
 
     # 3D matrix with each slice being X and Y, so all the combos
     pos = np.empty(X.shape + (2,))
@@ -58,11 +141,13 @@ def create_comm(rho, me=1.5, md=1.5, vare=1, vard=1, samplesize=None):
     rv = multivariate_normal(mean=mean, cov=covariance_matrix, allow_singular=True)
 
     joint_dist = rv.pdf(pos)
+    final_samples = []
     if samplesize:
-        samples = rv.rvs(size=samplesize * 5)
-        in_bounds = np.all((samples >= x[0]) & (samples <= x[-1]), axis=1)
-        final_samples = samples[in_bounds]
-        return joint_dist / np.sum(joint_dist), final_samples[:samplesize]
+        while len(final_samples) < samplesize:
+            samples = rv.rvs(size=max(samplesize * 5, 100))
+            in_bounds = np.all((samples >= x[0]) & (samples <= x[-1]), axis=1)
+            final_samples.extend(samples[in_bounds])
+        return joint_dist / np.sum(joint_dist), np.array(final_samples[:samplesize])
     return joint_dist / np.sum(joint_dist)
 
 
@@ -84,3 +169,4 @@ def plot_comm(joint_dist, x, y):
     ax.set_yticklabels(np.round([y[i] for i in range(0, 100, 9)], 2), rotation=0)
     ax.xaxis.tick_top()
     plt.show()
+
