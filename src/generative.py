@@ -113,3 +113,42 @@ def uniform_HPPM(n, m, k, epsilon, rho=0.5, seed=None):
     p[tuple([1] * m)] = p_in
 
     return xgi.uniform_HSBM(n, m, p, sizes, seed=seed)
+
+def simple_configuration_model(deg_seq, swaps_per_edge, seed = None):
+    """Generates a random simple graph with an exact degree sequence.
+
+    Uses Havel-Hakimi for initialization and double-edge swaps for randomization.
+
+    Parameters
+    ----------
+    deg_seq : list
+        The degree sequence for the graph.
+    swaps_per_edge : int
+        The number of swaps to perform per edge.
+    seed : integer or None (default)
+        The seed for the random number generator
+
+    Returns
+    -------
+    Graph
+        The constructed simple graph.
+    """
+    # 1. Verify the degree sequence can form a simple graph
+    if not nx.is_graphical(deg_seq):
+        raise ValueError(
+            "The provided degree sequence cannot form a simple graph."
+        )
+
+    # 2. Generate the initial deterministic simple graph using Havel-Hakimi
+    G = nx.havel_hakimi_graph(deg_seq)
+
+    # 3. Randomize the graph using degree-preserving double-edge swaps
+    num_edges = G.number_of_edges()
+    if num_edges >= 2:
+        # A common rule of thumb is 10 to 20 swaps per edge to mix the network well
+        nswap = num_edges * swaps_per_edge
+    max_tries = nswap * 10
+
+    nx.double_edge_swap(G, nswap=nswap, max_tries=max_tries, seed=seed)
+
+    return G
